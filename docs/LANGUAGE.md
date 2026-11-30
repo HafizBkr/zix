@@ -1,0 +1,620 @@
+# Le langage Zix — guide de référence
+
+Zix est un petit langage **lisible comme Go** avec une **gestion mémoire sûre à la
+Rust** (ownership + move, sans ramasse-miettes), et utilisable comme **langage de
+scripting** (REPL, bibliothèque standard, JSON, etc.).
+
+- [1. Prise en main](#1-prise-en-main)
+- [2. Types et littéraux](#2-types-et-littéraux)
+- [3. Variables et portées](#3-variables-et-portées)
+- [4. Opérateurs](#4-opérateurs)
+- [5. Contrôle de flux](#5-contrôle-de-flux)
+- [6. Fonctions et lambdas](#6-fonctions-et-lambdas)
+- [7. Collections](#7-collections)
+- [8. Structures et énumérations](#8-structures-et-énumérations)
+- [9. Mémoire : ownership, move, emprunts, drop](#9-mémoire--ownership-move-emprunts-drop)
+- [10. Gestion d'erreurs](#10-gestion-derreurs)
+- [11. Modules](#11-modules)
+- [12. Bibliothèque standard](#12-bibliothèque-standard)
+- [13. Outils et backends](#13-outils-et-backends)
+
+---
+
+## 1. Prise en main
+
+```zix
+// bonjour.zix
+print("Bonjour, Zix !");
+```
+
+```bash
+zix bonjour.zix        # exécution (interpréteur)
+zix                    # REPL interactif
+```
+
+Script exécutable (Unix) grâce au *shebang* :
+
+```zix
+#!/usr/bin/env zix
+print("script exécutable");
+```
+
+```bash
+chmod +x script.zix && ./script.zix
+```
+
+Chaque instruction se termine par `;`. Les commentaires commencent par `//`.
+
+---
+
+## 2. Types et littéraux
+
+| Type     | Exemple                | Sémantique mémoire |
+|----------|------------------------|--------------------|
+| `int`    | `42`, `-7`             | copié (Copy)       |
+| `float`  | `3.14`, `2.0`          | copié (Copy)       |
+| `bool`   | `true`, `false`        | copié (Copy)       |
+| `string` | `"salut"`              | **déplacé (Move)** |
+| `array`  | `[1, 2, 3]`            | **déplacé (Move)** |
+| struct   | `Point{x: 1, y: 2}`    | **déplacé (Move)** |
+
+Les chaînes gèrent les séquences d'échappement : `\"`, `\n`, `\t`, `\r`, `\\`.
+
+Arithmétique mixte : un `int` est promu en `float` au contact d'un `float`
+(`7 / 2` donne `3`, `7.0 / 2` donne `3.5`).
+
+---
+
+## 3. Variables et portées
+
+```zix
+var x = 10;         // type inféré
+var nom = "Zix";
+var t array[int] = [];  // type annoté (vérifié, voir §7)
+x = x + 1;          // réassignation
+x += 2;             // aussi -=, *=, /=, %= (sur t[i] et p.champ aussi)
+x++;                // x--
+```
+
+Les variables sont à portée de bloc. Une variable à propriétaire unique
+(tableau, map, struct) devient invalide après avoir été déplacée (voir §9).
+`t[f()] += 1` est refusé (l'indice serait calculé deux fois) : écrire
+`var i = f(); t[i] += 1;`.
+
+---
+
+## 4. Opérateurs
+
+- Arithmétiques : `+` `-` `*` `/` `%`
+- Comparaison : `==` `!=` `<` `>` `<=` `>=`
+- Logiques (court-circuit) : `&&` `||`
+- `+` concatène aussi les chaînes.
+
+---
+
+## 5. Contrôle de flux
+
+```zix
+if x > 0 {
+    print("positif");
+} else if x == 0 {
+    print("nul");
+} else {
+    print("négatif");
+}
+
+while x > 0 {
+    x = x - 1;
+}
+
+for e in [10, 20, 30] {   // tableaux
+    print(e);
+}
+for c in "abc" {          // caractères d'une chaîne
+    print(c);
+}
+
+switch jour {
+    case "sam", "dim" { print("week-end"); }   // plusieurs valeurs par case
+    case "ven" { print("presque !"); }
+    default { print("semaine"); }
+}
+```
+
+`break` et `continue` fonctionnent dans `while` et `for`. Le `switch` **ne fait
+pas de fallthrough** : la première branche qui correspond termine le switch.
+
+---
+
+## 6. Fonctions et lambdas
+
+**Appel de méthode** : `x.f(a, b)` est l'appel `f(x, a, b)` (syntaxe d'appel
+uniforme). Toute fonction peut donc s'utiliser comme une méthode, builtins
+compris :
+
+```zix
+func crediter(c, montant int) { c.solde = c.solde + montant; return c; }
+compte.crediter(10).crediter(5);
+print("zix".upper(), [3, 1, 2].sort().len(), "a,b".split(","));
+```
+
+**Méthodes d'un type** : `func (r Type) nom(...)` attache `nom` au type. Deux
+types peuvent avoir chacun leur `afficher` ; `x.afficher()` choisit selon le
+type de `x` à l'exécution (struct, ou type de base comme `string`) :
+
+```zix
+struct Point { x int, y int }
+func (c Compte) afficher() string { return c.nom + " : " + str(c.solde); }
+func (p Point) afficher() string { return format("({}, {})", p.x, p.y); }
+for v in [compte, Point{x: 1, y: 2}] { print(v.afficher()); }
+func (s string) crier() string { return s.upper() + " !"; }
+```
+
+**Interfaces et génériques** : une interface liste des méthodes ; un type la
+satisfait s'il les a toutes (même nom, même nombre de paramètres), sans le
+déclarer, et les méthodes peuvent venir de n'importe quel fichier du programme.
+`implements(x, "Nom")` le teste à l'exécution. Une fonction peut prendre des
+paramètres de type `[T, U Contrainte]` :
+
+- la contrainte est vérifiée à chaque appel (`int does not implement Affichable`) ;
+- une interface inconnue est une erreur de syntaxe ;
+- le checker vérifie `T` : un `return 3` dans une fonction qui renvoie `T` est
+  refusé, un même `T` ne peut pas recevoir un `int` et une `string`, et le type
+  du résultat est celui des arguments (`premier([1]) + "x"` est refusé).
+
+```zix
+interface Affichable { afficher() string; }
+func montrer[T Affichable](v T) string { return "<" + v.afficher() + ">"; }
+print(implements(pt, "Affichable"));
+```
+
+Les méthodes d'un même nom doivent avoir le même nombre de paramètres, ne pas
+avoir le nom d'une fonction ordinaire, et être déclarées dans un même fichier.
+Sur un type sans cette méthode : erreur `no method afficher for int`.
+
+```zix
+func carre(n int) int {
+    return n * n;
+}
+
+// fonction anonyme (lambda), stockée ou passée en argument :
+var doubler = func(x int) int { return x * 2; };
+print(doubler(21));                 // 42
+
+// fonctions d'ordre supérieur (paramètres non typés autorisés) :
+func map_(f, arr) {
+    var out = [];
+    for x in arr { out = push(out, f(x)); }
+    return out;
+}
+print(map_(func(n int) int { return n + 1; }, [1, 2, 3]));   // [2, 3, 4]
+```
+
+---
+
+## 7. Collections
+
+### Tableaux
+
+```zix
+var a = [1, 2, 3];
+print(len(a));        // 3
+print(a[0]);          // 1
+a = push(a, 4);       // ajoute un élément (renvoie le tableau)
+a[0] = 100;           // modifie un élément en place (m["clé"] = v pour une map)
+print(slice(a, 1, 3)); // sous-tableau [2, 3]
+```
+
+### Tableaux typés : `array[T]`
+
+Le type des éléments peut être annoté : `array[int]`, `array[string]`,
+`array[Point]`, `array[array[float]]`. L'annotation est permise sur les
+paramètres, les types de retour, les champs de struct et `var` :
+
+```zix
+struct Point { x int, y int, nom string }
+func somme(t ref array[int]) int {
+    var s = 0;
+    for v in t { s = s + v; }        // v : int
+    return s;
+}
+var c array[int] = [];
+c = push(c, 4);                      // push(c, "x") : erreur
+print(somme(ref c));
+var pts array[Point] = [Point{x: 1, y: 2, nom: "a"}];
+print(pts[0].x + 1);                 // pts[0].x : int
+```
+
+Le checker vérifie les éléments des littéraux, `push`, `t[i] = v`, les
+affectations, les arguments et les retours (`array[int]` ne va pas dans
+`array[string]`). Un `array` sans type reste compatible avec tout tableau
+typé. Les types des champs de struct sont vérifiés de la même façon
+(`p.x = "un"` est refusé si `x` est un `int`).
+
+En mode strict, un tableau typé est un type connu : il est **déplacé** (passer
+par `ref` pour le prêter), et lire un élément ou un champ copiable (`int`,
+`float`, `bool`) ne le copie jamais. Les types ne changent pas l'exécution : ils
+sont effacés après la vérification.
+
+### Maps (dictionnaires)
+
+```zix
+var m = map();
+put(m, "un", 1);
+put(m, "deux", 2);
+print(get(m, "un"));   // 1
+print(m["deux"]);      // 2   (m["clé"] = v pour écrire)
+print(has(m, "trois")); // false
+print(keys(m));         // ["un", "deux"]
+```
+
+---
+
+## 8. Structures et énumérations
+
+```zix
+struct Point {
+    x int,
+    y int,
+}
+
+var p = Point{x: 3, y: 4};
+print(p.x, p.y);
+p.x = 10;             // assignation de champ
+
+enum Couleur {
+    ROUGE,
+    VERT,
+    BLEU,
+}
+
+var c = Couleur.ROUGE;
+```
+
+---
+
+## 9. Mémoire : ownership, move, emprunts, drop
+
+Zix garantit la sûreté mémoire **à la compilation**, sans ramasse-miettes.
+
+- Les types **Copy** (`int`, `float`, `bool`) se copient : réutilisables librement.
+- Les types **Move** (`string`, `array`, struct) ont un **unique propriétaire**.
+  Les **déplacer** (affectation, passage par valeur) invalide la source :
+
+```zix
+var s = "bonjour";
+var t = s;          // s est DÉPLACÉ vers t
+// print(s);        // ERREUR de compilation : s a été déplacé
+print(t);           // OK
+```
+
+### Emprunts (`ref` / `ref mut`)
+
+Emprunter une valeur permet de l'utiliser **sans la déplacer** :
+
+```zix
+func longueur(s ref string) int {   // emprunt partagé (lecture seule)
+    return len(s);
+}
+func vider(a ref mut array) {        // emprunt mutable
+    // modifie a sur place
+}
+```
+
+### Drop déterministe
+
+Une valeur possédée est **libérée automatiquement** à la fin de sa portée (RAII),
+dans l'ordre inverse de création. `zix -drops fichier.zix` trace ces libérations.
+
+---
+
+### Propriété unique (mode strict, par défaut)
+
+Toute valeur non copiable (tableau, map, struct, closure) a **un seul
+propriétaire** : aucun partage n'est observable entre deux variables. Les
+nombres, booléens et chaînes (immuables) se copient librement. C'est ce
+qui permet au binaire C de libérer la mémoire sans ramasse-miettes.
+
+```zix
+struct Compte { nom string, solde int }
+func (c ref mut Compte) crediter(m int) { c.solde = c.solde + m; }
+var a = Compte{nom: "ada", solde: 10};
+a.crediter(5);              // récepteur `ref mut` : emprunté automatiquement
+var b = clone(a);           // copie explicite : deux propriétaires
+var c = a;                  // déplacement : `a` n'est plus utilisable
+var premier = comptes[0];   // extraire d'un conteneur donne une copie
+```
+
+- Affecter, renvoyer ou stocker une valeur de type connu et non copiable la
+  **déplace** ; `clone(x)` fait une copie profonde.
+- **Paramètres empruntés par défaut** : une fonction qui ne fait que lire un
+  paramètre l'emprunte ; l'appelant garde sa variable, sans copie. Le
+  paramètre est pris (déplacé) si la fonction le réaffecte, modifie son
+  contenu, le renvoie, le stocke, le passe à une fonction qui le garde ou le
+  capture dans une closure.
+- Quand le type n'est pas connu à la compilation (élément de tableau, champ,
+  paramètre non typé, variable de boucle, paramètre `ref`, globale lue depuis
+  une fonction), la valeur est **copiée** au lieu d'être partagée.
+- Pour modifier une valeur de l'appelant : paramètre `ref mut` (et récepteur
+  de méthode `ref mut`), comme `&mut` en Rust.
+- Un emprunt (`ref x`) ne peut être ni stocké ni renvoyé.
+- Closure : une variable qu'elle modifie lui est transférée ; une variable
+  qu'elle lit ne peut plus être modifiée à l'extérieur.
+- `put(m, k, v)` modifie `m` en place ; `push`, `send` et `spawn` prennent les
+  valeurs qu'on leur passe.
+
+**Moins de copies.** Le compilateur évite la copie quand elle est invisible :
+une variable de type inconnu est **déplacée à sa dernière utilisation** (pas
+copiée), y compris dans `acc = push(acc, x)` ; `s.f = push(s.f, x)` et
+`t[i] = push(t[i], x)` ajoutent **en place** ; `var p = t[i]` n'est pas copié
+si `p` est seulement lu ensuite et que le conteneur `t` ne change plus — pour
+un conteneur global (ou dans le code de premier niveau), il faut en plus
+qu'aucun appel (fonction, méthode, closure, `recv`, `send`, `yield`…) ne
+puisse le modifier tant que `p` existe.
+
+**Migration.** `zix -migrate prog.zix` vérifie un programme écrit avant le mode
+strict : s'il dépend du partage, la ligne `// zix:shared` est ajoutée en tête
+et les points à porter sont listés. Les erreurs d'ownership rappellent les
+trois solutions : `ref mut`, `clone(x)`, ou `// zix:shared`.
+
+**Mode partagé.** Une ligne `// zix:shared` dans le fichier principal (ou
+l'option `-shared`) rétablit l'ancien comportement : structs, maps et éléments
+de tableau partagés entre variables. `selfhost/zix.zix` l'utilise (ses
+environnements de closures sont des tableaux partagés).
+
+**Mémoire sans ramasse-miettes (binaire C).** `zix -build -c` produit un
+binaire sans GC : chaque valeur est libérée par son propriétaire, à la fin de sa
+portée, à la réaffectation, ou quand un temporaire n'est pas utilisé ; une
+variable déplacée est vidée (pas de double libération) ; si une erreur est
+rattrapée par `try`, les valeurs des fonctions traversées sont libérées. Un
+compteur n'intervient que pour les valeurs immuables ou partagées par nature
+(chaînes, closures, variables capturées) — et, en mode partagé, pour toutes les
+valeurs. Les **cycles** (closure qui se capture, structures qui se
+référencent) sont libérés par un détecteur de cycles synchrone (suppression
+d'essai, Bacon-Rajan) : il n'examine que les conteneurs dont le compteur a
+baissé sans atteindre 0, jamais tout le tas ; test de 100 000 cycles : 4,5 Mo
+au lieu de 276 Mo ; un dernier passage a lieu à la fin du programme.
+`ZIX_LEAKS=1 ./prog` affiche le nombre d'objets encore vivants à la sortie
+(0 attendu ; seule une tâche interrompue par la fin de `main` garde les
+variables de sa pile). Vérifié par AddressSanitizer (aucun accès invalide, aucune fuite) sur 24
+programmes. Comparé à l'ancien GC : mémoire de 1,6 à 3,5 Mo au lieu de 13 à
+15 Mo sur les tests de charge, 2 à 3× plus rapide ; `zix.zix` compilé en C se
+vérifie lui-même en 0,05 s / 11 Mo (au lieu de 0,09 s / 41 Mo). Les autres
+moteurs (interpréteur, VM, binaire Go) s'exécutent sur le ramasse-miettes de
+Go, leur langage hôte.
+
+## 10. Gestion d'erreurs
+
+```zix
+try {
+    var n = int(ligne);       // peut échouer
+    total = total + n;
+} catch err {
+    print("ignoré :", err);   // err = message d'erreur ; le script continue
+}
+```
+
+Les erreurs d'exécution non rattrapées indiquent la **ligne** (`line 7: index out of bounds...`)
+et la pile d'appels ; dans un `catch`, la variable reçoit le message seul, sans `line N:`.
+
+Pour signaler une erreur soi-même :
+
+```zix
+func diviser(a int, b int) int {
+    if b == 0 { raise("division impossible"); }
+    return a / b;
+}
+```
+
+---
+
+### Concurrence : tâches et canaux
+
+`spawn(f, args...)` lance `f(args...)` dans une nouvelle tâche ; les tâches
+communiquent par canaux : `channel()` (rendez-vous) ou `channel(n)` (tampon de
+`n` valeurs), `send(c, v)`, `recv(c)`, `close(c)`, et `yield()` cède la main.
+
+```zix
+func producteur(c, n int) {
+    for k in range(n) { send(c, k * k); }
+    close(c);
+}
+var c = channel();
+spawn(producteur, c, 4);
+var v = recv(c);
+while v != null {                  // recv donne null quand le canal est fermé et vide
+    print(v);
+    v = recv(c);
+}
+
+var r = select([c1, c2]);          // [indice du canal, valeur] : le premier prêt
+var nombres = channel[int](3);     // canal typé : send(nombres, "x") est refusé
+func somme(c chan[int]) int { return recv(c) + recv(c); }
+```
+
+- `null` est un littéral (`v == null`).
+- `select(canaux)` attend sur plusieurs canaux : le premier prêt dans l'ordre
+  (valeur disponible ou canal fermé, valeur `null`), sinon le premier servi.
+- `channel[T](n)` : le checker vérifie `send` (type de la valeur), `recv` (type
+  du résultat) et les paramètres `chan[T]` ; à l'exécution, `send` vérifie aussi
+  le type (`send: channel of int, got string`).
+
+- **Ordonnancement coopératif et déterministe** : une seule tâche s'exécute à
+  la fois et ne cède la main qu'en se bloquant sur un canal ou par `yield()`.
+  La sortie est la même à chaque exécution et sur les 5 moteurs (pas de vrai
+  parallélisme sur plusieurs cœurs).
+- Comme en Go, le programme s'arrête quand le programme principal se termine.
+- Une valeur envoyée (`send`) ou passée à `spawn` est **déplacée** (ownership).
+- Erreurs : `deadlock: all tasks are blocked` quand plus aucune tâche n'est
+  prête ; une erreur non rattrapée dans une tâche est relancée dans le programme
+  principal là où il attend (`task error: ...`), rattrapable par `try`.
+- Backend C : chaque tâche a une pile de 8 Mo réservée (occupée seulement à
+  l'usage) ; un débordement donne `stack overflow (too much recursion)`,
+  rattrapable, au lieu d'un plantage.
+
+### Parallélisme : `parallel_map`
+
+`parallel_map(tableau, f)` calcule `[f(x) pour x dans tableau]` sur tous les
+cœurs de la machine :
+
+```zix
+func fib(n int) int { if n < 2 { return n; } return fib(n - 1) + fib(n - 2); }
+print(parallel_map([25, 26, 27, 28], fib));      // dans l'ordre du tableau
+var stats = parallel_map(range(5), func(x int) { return Stat{n: x, carre: x * x}; });
+```
+
+- **Déterministe** : les résultats sont dans l'ordre ; si plusieurs appels
+  échouent, l'erreur levée est celle du plus petit indice
+  (`parallel_map: division by zero`), à la ligne de l'appel.
+- **f doit être pure** : `print`, `spawn` et les canaux y sont interdits
+  (`print is not allowed in a parallel function`) ; elle peut lire les
+  variables englobantes mais ne doit pas modifier de valeur partagée ; elle
+  renvoie des données (pas de fonction ni de canal).
+- Fonctionnement : interpréteur, VM et binaire Go utilisent un fil
+  d'exécution par cœur (un interpréteur ou une VM par fil) ; le binaire C
+  utilise un processus par cœur (`fork`), les résultats revenant sérialisés ;
+  `selfhost/zix.zix` calcule en séquence (même résultat). Un `parallel_map`
+  imbriqué est calculé en séquence.
+- Gain mesuré (16 × fib(27), 16 cœurs) : interpréteur ×5, VM ×6,7, Go ×5, C ×4,5.
+
+## 11. Modules
+
+```zix
+// mathlib.zix
+func cube(n int) int { return n * n * n; }
+struct Vec { x int, y int }
+```
+
+```zix
+// main.zix
+import "mathlib.zix";
+print(cube(3));               // 27
+var v = Vec{x: 1, y: 2};      // structs importées reconnues
+```
+
+Les imports sont résolus et dédupliqués au chargement.
+
+**Avec un alias**, les noms du module (fonctions, variables) restent dans leur
+propre espace de noms et n'entrent pas en collision avec ceux du programme :
+
+```zix
+import "geo.zix" as geo;
+func aire(c) { return c * c; }   // pas de conflit avec geo.aire
+print(geo.aire(2.0), geo.PI);
+```
+
+Les structs et énums d'un module restent globales.
+
+**Paquets.** `zix get <url-git> [nom]` clone le dépôt (`git clone --depth 1`)
+dans `~/.zix/pkg/<nom>` (la variable `ZIX_PATH` remplace `~/.zix` ; le nom
+par défaut est celui du dépôt sans `.git`) et l'ajoute au fichier `zix.mod`
+du répertoire courant (une ligne `nom url` par dépendance). `zix get` sans
+argument installe tout ce que liste `zix.mod`. Un import sans `.zix` désigne
+un paquet et charge son `main.zix` :
+
+```zix
+import "mathx" as m;      // ~/.zix/pkg/mathx/main.zix
+print(m.carre(4));
+```
+
+Si le paquet est absent : `package mathx not installed (run: zix get <url>)`.
+L'interpréteur auto-hébergé (`selfhost/zix.zix`) ne gère pas les paquets.
+
+---
+
+## 12. Bibliothèque standard
+
+Fonctions natives disponibles dans l'interpréteur :
+
+**Base** — `print`, `len`, `str`, `int`, `float`, `range`, `input`, `cli_args`, `exit`
+
+**Chaînes** — `upper`, `lower`, `trim`, `split`, `join`, `contains`, `replace`,
+`repeat`, `ord`, `chr`, `format`, `starts_with(s, préfixe)`, `ends_with(s, suffixe)`
+
+**Tableaux / maps** — `push`, `slice`, `reverse`, `sort`, `map`, `put`, `get`,
+`has`, `keys`
+
+**Maths** — `abs`, `min`, `max`, `sqrt`, `pow`, `floor`, `ceil`, `round`,
+`random`, `random_int`
+
+**JSON** — `json_parse`, `json_str`, `json_pretty` (comme `json_str`, indenté de
+2 espaces). Les maps et les structs deviennent des objets JSON dont les clés
+sont triées par ordre alphabétique (pas l'ordre d'insertion ni de déclaration).
+
+**Système / fichiers** — `read_file`, `read_lines`, `write_file`, `exists`,
+`is_dir` (faux si le chemin n'existe pas), `list_dir`, `getenv`, `now`
+
+**Expressions régulières** — `matches(s, motif)`, `match(motif, s)`,
+`find_all(motif, s)`. Attention : `match` et `find_all` prennent le **motif en
+premier** ; préférez `matches`, qui prend la chaîne d'abord comme les autres
+builtins de chaînes (`s.matches("^\\d+$")`).
+
+**Réseau** — `http_get`
+
+**Commandes et dates** — `exec(cmd)` (sortie standard d'une commande shell ;
+erreur si elle échoue), `date(ts)` (`"AAAA-MM-JJ HH:MM:SS"`, UTC), `sleep(ms)`,
+`date_format(ts, fmt)` (UTC, directives `%Y %m %d %H %M %S %%`)
+
+**Chemins et dossiers** — `path_join(a, b)`, `path_base(p)`, `path_dir(p)`,
+`path_ext(p)` (sémantique de `filepath` de Go), `mkdir(p)` (crée aussi les
+parents), `remove(p)` (supprime récursivement)
+
+**Options** — `parse_flags(args)` : `--nom=valeur` → `"nom": "valeur"`,
+`--nom` → `"nom": true`, le reste dans le tableau `"_"`
+
+**Réflexion & erreurs** — `type_of` (`"int"`, `"float"`, `"string"`, `"bool"`,
+`"array"`, `"map"`, `"struct"`, `"func"`, `"null"`), `type_name` (comme
+`type_of`, mais donne le nom d'un struct : `"Compte"`), `raise` (lève une erreur
+rattrapable par `try`/`catch`)
+
+```zix
+var data = json_parse(read_file("config.json"));
+print(format("{} entrées", len(keys(data))));
+```
+
+---
+
+## 13. Outils et backends
+
+Zix partage un seul AST entre quatre backends d'exécution :
+
+| Commande | Backend | Caractéristique |
+|----------|---------|-----------------|
+| `zix prog.zix`      | Interpréteur (défaut) | langage complet + scripting |
+| `zix -vm prog.zix`  | Machine virtuelle (bytecode) | langage complet, 1,5× à 3× plus rapide |
+| `zix -go prog.zix`  | Transpileur Go (affiche le source) | vitesse native |
+| `zix -c prog.zix`   | Transpileur C (affiche le source) | vitesse native |
+| `zix -build prog.zix -o prog` | exécutable natif via Go | |
+| `zix -build -c prog.zix -o prog` | exécutable natif via gcc | |
+
+> Les quatre backends couvrent tout le langage, avec la même sémantique et le
+> même affichage que l'interpréteur. Différences connues du backend C :
+> expressions régulières POSIX (et non RE2 : `\d`, `\w`, `\s` sont traduits,
+> mais une alternative prend la correspondance la plus longue), majuscules /
+> minuscules Unicode limitées aux alphabets latin, grec et cyrillique, `https`
+> seulement si libcurl est installée.
+
+**Boucles natives (backend C).** Une boucle numérique (entiers, flottants,
+booléens, tableaux de ces types, champs `int`/`float`/`bool` de structs, `len`,
+`range`, `push`) est compilée deux fois : en C natif (`int64_t`, `double`,
+éléments lus sans boîte) et en code générique. À l'entrée de la boucle, le
+binaire vérifie les types réels des variables et l'homogénéité des tableaux
+(mémorisée : O(1) d'une boucle à l'autre), puis choisit la version. Les
+annotations (`array[int]`, `x float`) servent d'indices ; si elles sont
+fausses, la version générique s'exécute, avec le même résultat. Exemples :
+somme d'un `array[int]` 0,54 s → 0,04 s (Go : 0,04 s), énergie d'un
+`array[Point]` 0,17 s → 0,02 s. Une boucle qui appelle une fonction ou manipule
+des chaînes reste générique.
+
+Autres options :
+
+| Option | Effet |
+|--------|-------|
+| `zix -fmt prog.zix`      | reformate le source |
+| `zix -tokens prog.zix`   | affiche le flux de tokens |
+| `zix -ast prog.zix`      | affiche l'arbre syntaxique |
+| `zix -check prog.zix`    | s'arrête après l'analyse sémantique + ownership |
+| `zix -drops prog.zix`    | trace les libérations de mémoire |
+| `zix -bytecode prog.zix` | affiche le bytecode de la VM |
+| `zix -cpuprofile f.prof prog.zix` | profil CPU (à lire avec `go tool pprof`) |
+| `zix -dynamic -go` / `-c` / `-build` | force le mode dynamique des transpileurs |
