@@ -6,8 +6,8 @@
 <title data-en="Zix — one value, one owner">Zix — une valeur, un propriétaire</title>
 <meta name="description" content="Zix : un langage qui se lit comme une recette et range sa mémoire tout seul. Garanti sans ramasse-miettes." data-en-content="Zix: a language that reads like a recipe and tidies up its own memory. Guaranteed garbage-collector free.">
 <link rel="icon" href="favicon.svg">
-<link rel="stylesheet" href="style.css?v=tpgys2">
-<script src="i18n.js?v=tpgys2"></script>
+<link rel="stylesheet" href="style.css?v=tph1ss">
+<script src="i18n.js?v=tph1ss"></script>
 <style>
 	/* Terminal de démonstration (toujours sombre, comme un vrai terminal). */
 	.term { --hl-k: #c792ea; --hl-s: #a5e075; --hl-n: #ffb454; --hl-c: #5f6f66; --hl-t: #6cb8ff; --hl-b: #ff8fc7; --hl-f: #82aaff;
@@ -58,7 +58,7 @@
 		<a class="btn" href="docs/" data-en="Read the guide">Lire le guide</a>
 		<a class="btn" href="play/?defis" data-en="🏆 30 challenges">🏆 30 défis</a>
 	</div>
-	<p class="muted" style="font-size:14px">Version 2.1.0-dev+4eccb0f</p>
+	<p class="muted" style="font-size:14px">Version 2.1.0-dev+b7b3f01</p>
 
 	<div class="term" aria-label="Démonstration dans un terminal" data-en-aria-label="Terminal demo">
 		<div class="term-bar"><i></i><i></i><i></i><span id="term-title">~/chats — zsh</span><button id="replay" type="button" data-en="↻ replay">↻ rejouer</button></div>
@@ -147,6 +147,16 @@ zix                      # REPL interactif (Ctrl-D pour quitter)</code></pre>
 <pre data-l="en"><code>zix -version
 zix hello.zix            # runs a program
 zix                      # interactive REPL (Ctrl-D to quit)</code></pre>
+	<h3 data-en="Update">Mettre à jour</h3>
+	<p data-l="fr"><code>zix -version</code> dit si une version plus récente est publiée ;
+	<code>zix -update</code> l'installe à la place de l'ancienne (empreinte vérifiée), puis affiche
+	les nouveautés. Relancer la commande d'installation fait la même chose. Zix ne se connecte
+	au site que pour ces deux commandes.</p>
+	<p data-l="en"><code>zix -version</code> tells whether a newer version is published;
+	<code>zix -update</code> installs it in place of the old one (fingerprint checked), then shows
+	what's new. Running the install command again does the same. Zix only contacts the site for
+	these two commands.</p>
+<pre><code>zix -update</code></pre>
 
 	<h3 data-en="Manual download">Téléchargement manuel</h3>
 	<table>
@@ -189,11 +199,11 @@ zix                      # interactive REPL (Ctrl-D to quit)</code></pre>
 		<a class="card" href="https://github.com/HafizBkr/zix/issues" style="text-decoration:none;color:inherit"><h3 data-en="Give feedback">Donner un retour</h3><p data-en="A bug, an obscure message, an idea: tell us.">Un bug, un message obscur, une idée : dis-le nous.</p></a>
 	</div>
 </main>
-<footer class="foot">Zix 2.1.0-dev+4eccb0f · <a href="https://github.com/HafizBkr/Zix_Compiler" data-en="Source code on GitHub">Code source sur GitHub</a> · <span data-en="MIT license">Licence MIT</span></footer>
-<script src="zixhl.js?v=tpgys2"></script>
-<script src="tour.js?v=tpgys2"></script>
-<script src="news-data.js?v=tpgys2"></script>
-<script src="news.js?v=tpgys2"></script>
+<footer class="foot">Zix 2.1.0-dev+b7b3f01 · <a href="https://github.com/HafizBkr/Zix_Compiler" data-en="Source code on GitHub">Code source sur GitHub</a> · <span data-en="MIT license">Licence MIT</span></footer>
+<script src="zixhl.js?v=tph1ss"></script>
+<script src="tour.js?v=tph1ss"></script>
+<script src="news-data.js?v=tph1ss"></script>
+<script src="news.js?v=tph1ss"></script>
 <script>
 (() => {
 	// ------------------------------------------------ terminal de démonstration
