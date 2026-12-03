@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Documentation — Zix</title>
 <link rel="icon" href="../favicon.svg">
-<link rel="stylesheet" href="../style.css?v=tpgyit">
-<script src="../i18n.js?v=tpgyit"></script>
+<link rel="stylesheet" href="../style.css?v=tpgys2">
+<script src="../i18n.js?v=tpgys2"></script>
 <style>
 	.docs { display: grid; grid-template-columns: 250px minmax(0, 1fr); max-width: 1180px; margin: 0 auto; }
 	.side { position: sticky; top: var(--top-h, 58px); align-self: start; max-height: calc(100vh - var(--top-h, 58px)); overflow: auto; padding: 28px 18px; font-size: 14px; border-right: 1px solid var(--line); }
@@ -61,7 +61,7 @@
 			<a href="?doc=LANGUAGE.en" data-doc="LANGUAGE.en" data-l="fr">Language guide (English)</a>
 			<a href="?doc=LANGUAGE" data-doc="LANGUAGE" data-l="en">Guide du langage (français)</a>
 			<a href="?doc=RELEASE_NOTES" data-doc="RELEASE_NOTES" data-l="fr">Notes de version</a>
-			<a href="?doc=RELEASE_NOTES" data-doc="RELEASE_NOTES" data-l="en">Release notes (French)</a>
+			<a href="?doc=RELEASE_NOTES.en" data-doc="RELEASE_NOTES.en" data-l="en">Release notes</a>
 		</div>
 		<details id="toc-box" open>
 			<summary><h4 data-en="On this page">Sur cette page</h4></summary>
@@ -70,10 +70,10 @@
 	</aside>
 	<article class="content" id="content"><p class="muted" data-en="Loading…">Chargement…</p></article>
 </div>
-<script src="../zixhl.js?v=tpgyit"></script>
-<script src="md.js?v=tpgyit"></script>
-<script src="../news-data.js?v=tpgyit"></script>
-<script src="../news.js?v=tpgyit"></script>
+<script src="../zixhl.js?v=tpgys2"></script>
+<script src="md.js?v=tpgys2"></script>
+<script src="../news-data.js?v=tpgys2"></script>
+<script src="../news.js?v=tpgys2"></script>
 <script>
 (async () => {
 	if (matchMedia("(max-width: 860px)").matches) document.getElementById("toc-box").open = false;
@@ -90,7 +90,7 @@
 		}
 		return u;
 	};
-	const DOCS = { "LANGUAGE": "LANGUAGE.md", "LANGUAGE.en": "LANGUAGE.en.md", "TESTER": "TESTER.md", "TESTER.en": "TESTER.en.md", "RELEASE_NOTES": "RELEASE_NOTES.md" };
+	const DOCS = { "LANGUAGE": "LANGUAGE.md", "LANGUAGE.en": "LANGUAGE.en.md", "TESTER": "TESTER.md", "TESTER.en": "TESTER.en.md", "RELEASE_NOTES": "RELEASE_NOTES.md", "RELEASE_NOTES.en": "RELEASE_NOTES.en.md" };
 	const EN = window.ZIX_LANG === "en";
 	let name = new URLSearchParams(location.search).get("doc") || (EN ? "LANGUAGE.en" : "LANGUAGE");
 	if (EN && name === "TESTER") name = "TESTER.en";          // pas de guide de test en français pour un lecteur anglais
